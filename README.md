@@ -147,5 +147,6 @@ Issues、Wiki、Discussions、Projectsのうち、YAMLに書いた項目だけ�
 | [PREFLIGHT.md](PREFLIGHT.md) | release 前の review 記録 |
 | [docs/operating-card.md](docs/operating-card.md) | write 前の接続順 |
 | [docs/pr-japanese-gate.md](docs/pr-japanese-gate.md) | PR 日本語 gate |
+| [docs/dependabot-patch-automerge.md](docs/dependabot-patch-automerge.md) | Dependabot パッチ更新の自動マージ |
 | [docs/architecture.md](docs/architecture.md) | 構成と ADR 索引 |
 | [ADR-0005](docs/adr/0005-skill-manifest-pointers-must-exist-in-this-repository.md) | skill manifest の `ssot_pointers` 実在 |
