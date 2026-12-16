@@ -1,0 +1,162 @@
+name: Dependabotパッチ更新の自動マージ
+
+on:
+  workflow_call:
+
+jobs:
+  automerge:
+    name: パッチ更新の自動マージ判定
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    concurrency:
+      group: dependabot-patch-automerge-${{ github.repository }}-${{ github.event.workflow_run.head_sha }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      CALLER_WORKFLOW: ${{ github.workflow }}
+    steps:
+      - name: 対象のPRと更新の種類を判定
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::自動マージしない: $1"
+            echo "merge=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          pulls=$(gh api "repos/${GH_REPO}/commits/${HEAD_SHA}/pulls" |
+            jq -c --arg sha "$HEAD_SHA" --arg base "$DEFAULT_BRANCH" \
+              '[.[] | select(.state == "open" and .head.sha == $sha and .base.ref == $base)]')
+          [ "$(jq 'length' <<<"$pulls")" = "1" ] || skip "開いているPRを1件に特定できない"
+          number=$(jq -r '.[0].number' <<<"$pulls")
+
+          fetch_pr() { gh api "repos/${GH_REPO}/pulls/${number}"; }
+          pr=$(fetch_pr)
+          if [ "$(jq -r '.mergeable' <<<"$pr")" = "null" ]; then
+            sleep 5
+            pr=$(fetch_pr)
+          fi
+
+          jq -e --arg sha "$HEAD_SHA" '
+            .user.login == "dependabot[bot]"
+            and .state == "open"
+            and .draft == false
+            and .head.sha == $sha
+            and .mergeable == true
+            and .mergeable_state != "dirty"
+          ' <<<"$pr" >/dev/null || skip "PRの作者・状態・衝突の条件を満たさない"
+
+          commits=$(gh api "repos/${GH_REPO}/pulls/${number}/commits")
+          jq -e '
+            length == 1
+            and .[0].author.login == "dependabot[bot]"
+            and .[0].commit.verification.verified == true
+          ' <<<"$commits" >/dev/null || skip "コミットがDependabotの署名済み1件ではない"
+
+          MESSAGE=$(jq -r '.[0].commit.message' <<<"$commits") python3 - <<'PY' || skip "更新の種類がパッチだけではない、または判定できない"
+          import os
+          import re
+          import sys
+
+          PATCH = "version-update:semver-patch"
+          VERSION = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+
+          message = os.environ["MESSAGE"]
+          fragment = re.search(r"^---\n(.*?)\n^\.\.\.$", message, re.M | re.S)
+          if not fragment:
+              sys.exit(1)
+
+          entries = []
+          for line in fragment.group(1).split("\n"):
+              field = re.match(r"^(- |  )([a-z-]+):[ ]*(.*?)\s*$", line)
+              if not field:
+                  continue
+              if field.group(1) == "- ":
+                  entries.append({})
+              if entries:
+                  entries[-1][field.group(2)] = field.group(3).strip("\"'")
+          if not entries or not all(entry.get("dependency-name") for entry in entries):
+              sys.exit(1)
+
+          updates = {}
+          for found in re.finditer(r"^Updates `(\S+)` (?:from (\S+) )?to (\S+)$", message, re.M):
+              updates.setdefault(found.group(1), []).append((found.group(2), found.group(3)))
+          bump = re.search(r"^Bumps .* from (v?\d[^ ]*) to (v?\d[^ ]*)\.$", message, re.M)
+
+          seen = {}
+          for entry in entries:
+              name = entry["dependency-name"]
+              index = seen.get(name, 0)
+              seen[name] = index + 1
+              if entry.get("update-type"):
+                  if entry["update-type"] != PATCH:
+                      sys.exit(1)
+                  continue
+              listed = updates.get(name, [])
+              previous, latest = listed[index] if index < len(listed) else (None, None)
+              if previous is None and len(entries) == 1 and bump:
+                  previous, latest = bump.group(1), bump.group(2)
+              latest = entry.get("dependency-version") or latest
+              old = VERSION.match(previous or "")
+              new = VERSION.match(latest or "")
+              if not (old and new):
+                  sys.exit(1)
+              if old.group(1) != new.group(1) or old.group(2) != new.group(2):
+                  sys.exit(1)
+              if int(new.group(3)) <= int(old.group(3)):
+                  sys.exit(1)
+          PY
+
+          {
+            echo "number=${number}"
+            echo "merge=candidate"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 検査の結果を判定
+        id: checks
+        if: steps.gate.outputs.merge == 'candidate'
+        shell: bash
+        env:
+          PR_NUMBER: ${{ steps.gate.outputs.number }}
+        run: |
+          set -euo pipefail
+          rollup=$(gh pr view "$PR_NUMBER" --json headRefOid,statusCheckRollup)
+          if jq -e --arg sha "$HEAD_SHA" --arg self "$CALLER_WORKFLOW" '
+            .headRefOid == $sha
+            and ([.statusCheckRollup[] | select((.workflowName // "") != $self)] | length > 0)
+            and ([.statusCheckRollup[] | select((.workflowName // "") != $self)] | all(
+              if .__typename == "CheckRun"
+              then .status == "COMPLETED" and (.conclusion | IN("SUCCESS", "SKIPPED", "NEUTRAL"))
+              else .state == "SUCCESS"
+              end
+            ))
+          ' <<<"$rollup" >/dev/null; then
+            echo "merge=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::自動マージしない: 検査が0件、未完了、または成功以外がある"
+            echo "merge=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: スカッシュマージしてブランチを削除
+        if: steps.checks.outputs.merge == 'true'
+        shell: bash
+        env:
+          PR_NUMBER: ${{ steps.gate.outputs.number }}
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR_NUMBER" --squash --delete-branch --match-head-commit "$HEAD_SHA"
