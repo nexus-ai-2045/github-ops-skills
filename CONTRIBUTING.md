@@ -4,7 +4,7 @@
 
 ## 確認順
 
-1. 既存 skill / script / sibling repo（`repo-preflight`、`ai-ratchet-gate`）に同じ仕事がないか
+1. 既存 skill / script / sibling repoに同じ仕事がないか
 2. 変更は小さい PR にする
 3. 検証してから PR を出す
 4. push / PR / merge / Settings 変更はそれぞれ別の承認
@@ -45,9 +45,6 @@ Grok を使っている場合だけ、runtime 差分も見ます。`$HOME/.grok/
 .venv/bin/python scripts/skill_drift_check.py --repo . --runtime grok --local-root "$HOME/.grok/skills" --json
 ```
 
-`ai-ratchet-gate` は GitHub Actions が Release wheel を pin して実行します。ローカルで同じ検査をする場合も、PyPI 名ではなく公開 Release の wheel を使います。
-固定先は `v0.2.0` の `ai_ratchet_gate-0.2.0-py3-none-any.whl`（SHA-256 は [requirements-tools.txt](requirements-tools.txt) と workflow の 2 か所で同じ値）です。ローカルでは `python -m pip install --require-hashes -r requirements-tools.txt` で入れます。
-
 公開面・L3 の既存検査（新規 script は足さない）:
 
 ```sh
@@ -62,7 +59,7 @@ status_code=$(curl -sS -o /dev/null -w "%{http_code}" "https://github.com/nexus-
 .venv/bin/python scripts/run_read_only_e2e.py --json
 ```
 
-PR 上の既存 workflow 名: `Core Suite CI`、`ai-ratchet-gate`、`PR日本語gate`、`PRセルフレビュー（base監査 advisory）`。件数の正本は最新の CI / ローカル pytest 出力と [PUBLIC_READY.md](PUBLIC_READY.md)。
+PR 上の既存 workflow 名: `Core Suite CI`、`PR日本語gate`、`PRセルフレビュー（base監査 advisory）`。件数の正本は最新の CI / ローカル pytest 出力と [PUBLIC_READY.md](PUBLIC_READY.md)。
 
 ## PR
 
@@ -75,4 +72,3 @@ PR 上の既存 workflow 名: `Core Suite CI`、`ai-ratchet-gate`、`PR日本語
 
 - secret / token / 個人の絶対パスを commit する
 - Settings（required checks、secret scanning、visibility）を PR と同じ差分で変える
-- ratchet エンジンや repo-preflight scanner をこの repo へコピーする
