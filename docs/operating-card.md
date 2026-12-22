@@ -44,7 +44,7 @@ python scripts/preflight_write_gate.py --repo . --expected-owner <owner> --expec
 | github-ops-skills | identity / dirty scope / review thread audit | Settings 変更、worktree 削除、自動 merge |
 | worktree-lifecycle-control | worktree 台帳・disposition | GitHub Settings、account 切替 |
 | repo-hygiene-cleanup | 掃除候補の安全整理 | 無承認 force 削除 |
-| repo-preflight / public-repo-readiness | 公開前判断材料 | 自動 public 化 |
+| public-repo-readiness | 公開前判断材料 | 自動 public 化 |
 
 ## 復旧の順番（account / credential / worktree）
 

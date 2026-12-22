@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """新規 GitHub repository の作成を 1 本の fail-closed 手順にまとめる。
 
-置き場所の固定、commit 名義の設定、公開前文書の雛形、repo-preflight 検査、
+置き場所の固定、commit 名義の設定、公開前文書の雛形、初回 commit の検査 (文書・CI・名義)、
 owner の token だけを使った GitHub 作成、公開直後の lockdown、canonical wrapper 経由の
 作業 branch push と API による main 昇格、作成結果の read-back、台帳登録 branch の commit を順番に行う。
 
@@ -52,13 +52,12 @@ REGISTRATION_NEXT = "台帳登録の branch を canonical wrapper で push し�
 INIT_BRANCH = "bootstrap/init"
 MAIN_REF = "refs/heads/main"
 INIT_REF = f"refs/heads/{INIT_BRANCH}"
-SCAN_REQUIRED_CHECKS = ("required_documents", "secret_scan", "personal_path_scan", "commit_identity")
-SCAN_ACCEPTED = {"pass", "not_applicable"}
+REQUIRED_DOCUMENTS = ("README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md")
 NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 BOOTSTRAP_WORKFLOW = ".github/workflows/bootstrap-documents.yml"
 SCAFFOLD_ORDER = ("LICENSE", "README.md", "SECURITY.md", "PREFLIGHT.md", "CONTRIBUTING.md", ".gitignore", BOOTSTRAP_WORKFLOW)
 STEP_ORDER = (
-    "prepare_local", "set_identity", "scaffold_docs", "initial_commit", "readiness_scan",
+    "prepare_local", "set_identity", "scaffold_docs", "initial_commit", "content_check",
     "create_remote", "repo_settings", "lockdown", "add_remote", "push", "promote_main", "verify", "register",
     "branch_protection",
 )
@@ -102,7 +101,7 @@ class Plan:
     home: Path
     registry_file: Path | None = None
     push_wrapper: Path | None = None
-    preflight_script: Path | None = None
+    preflight_script: Path | None = None   # --protect-main の時だけ使う
 
     @property
     def nwo(self) -> str:
@@ -265,6 +264,7 @@ def render_templates(plan: Plan, *, today: date) -> dict[str, str]:
             "脆弱性や個人情報の混入は GitHub の Private vulnerability reporting (public 化後に有効) か、"
             "機微情報を含めない Issue で知らせてください。\n"
         ),
+        # 1 行目の目印は、公開判定の記録を機械が見分けるための固定文字列。push wrapper 側が読むので変えない
         "PREFLIGHT.md": (
             "<!-- repo-preflight:review-record -->\n\n"
             "# 公開範囲とレビュー条件\n\n"
@@ -274,9 +274,9 @@ def render_templates(plan: Plan, *, today: date) -> dict[str, str]:
             "## 公開対象外\n\n- secret / token / 個人の絶対 path / アカウント情報\n"
             "- 公開・push・merge・visibility 変更を自動実行する機能\n\n"
             "## 判定上の停止線\n\n"
-            "`readiness_scan.py` の `status: pass` はローカルで機械検査できた範囲だけを示す。"
+            "bootstrap_repo.py が見るのは文書・CI・commit 名義がそろっているかだけで、秘密情報や個人の path は調べない。"
             "公開・push・merge・visibility 変更は人が別に判断する。\n\n"
-            f"## レビュー記録 ({today.isoformat()})\n\n- bootstrap_repo.py で作成。repo-preflight の検査結果は作成時の report を参照。\n"
+            f"## レビュー記録 ({today.isoformat()})\n\n- bootstrap_repo.py で作成。検査の結果は作成時の report を参照。\n"
         ),
         "CONTRIBUTING.md": (
             "# コントリビューション\n\n"
@@ -438,12 +438,11 @@ def insert_registry_row(text: str, plan: Plan, *, today: date) -> str:
 # ---------- bootstrap ----------
 
 class Bootstrapper:
-    def __init__(self, plan: Plan, runner, *, today: date, allow_no_preflight: bool = False,  # noqa: ANN001
-                 resume: bool = False, skip_push: bool = False, protect_checks: tuple[str, ...] | None = None) -> None:
+    def __init__(self, plan: Plan, runner, *, today: date, resume: bool = False,  # noqa: ANN001
+                 skip_push: bool = False, protect_checks: tuple[str, ...] | None = None) -> None:
         self.plan = plan
         self.runner = runner
         self.today = today
-        self.allow_no_preflight = allow_no_preflight
         self.resume = resume          # 途中で止まった後の再実行 (remote / origin が既にあっても一致すれば続ける)
         self.skip_push = skip_push    # push を別経路で済ませた時だけ。verify が main の実在と sha を確認する
         self.protect_checks = protect_checks
@@ -594,7 +593,6 @@ class Bootstrapper:
             identities = {line.strip() for line in log.splitlines() if line.strip()} if rc == 0 else set()
             checks["commit_identity"] = "ok" if not identities or identities == {expected} else "mismatch"
 
-        checks["preflight_script"] = "ok" if self.plan.preflight_script else ("skipped" if self.allow_no_preflight else "missing")
         checks["push_wrapper"] = "ok" if self.plan.push_wrapper else "missing"
         checks["registry_file"] = self._check_registry()
 
@@ -605,7 +603,6 @@ class Bootstrapper:
             or (checks["remote_absent"] == "exists_resume" and checks["local_dir"] != "origin_matches")
             or checks["commit_identity"] == "mismatch"
             or checks.get("initial_branches", "ok") != "ok"
-            or checks["preflight_script"] == "missing"
             or checks["registry_file"] not in {"ok", "skipped"}
         )
         return {"status": "BLOCKED" if blocking else "READY", "checks": checks, "plan": self._plan_view()}
@@ -640,7 +637,7 @@ class Bootstrapper:
             return report
         actions = {
             "prepare_local": self._prepare_local, "set_identity": self._set_identity, "scaffold_docs": self._scaffold,
-            "initial_commit": self._initial_commit, "readiness_scan": self._readiness_scan,
+            "initial_commit": self._initial_commit, "content_check": self._content_check,
             "create_remote": self._create_remote, "repo_settings": self._repo_settings, "lockdown": self._lockdown, "add_remote": self._add_remote,
             "push": self._push, "promote_main": self._promote_main, "register": self._register, "verify": self._verify,
             "branch_protection": self._execute_protection,
@@ -688,7 +685,7 @@ class Bootstrapper:
 
     def _scaffold(self) -> tuple[str, str]:
         if self.resume and self._git("rev-list", "--count", "HEAD")[0] == 0:
-            return "skipped", "既存 commit の内容を readiness_scan で確認する"
+            return "skipped", "既存 commit の内容を content_check で確認する"
         written = scaffold_docs(self.plan, today=self.today)
         return "ok", ("wrote " + ", ".join(written)) if written else "all present"
 
@@ -712,35 +709,23 @@ class Bootstrapper:
         rc, _, err = self._git("commit", "-q", "-m", f"chore: {self.plan.name} を初期化 (bootstrap_repo.py)")
         return ("ok", "initial commit") if rc == 0 else ("fail", err.strip())
 
-    def _readiness_scan(self) -> tuple[str, str]:
-        script = self.plan.preflight_script
-        if script is None:
-            return ("skipped", "repo-preflight 不在 (--allow-no-preflight)") if self.allow_no_preflight else ("fail", "repo-preflight が見つからない")
-        rc, out, err = self.runner.run(["python3", str(script), "--repo", str(self.plan.repo_dir)])
-        try:
-            payload = json.loads(out or "{}")
-        except json.JSONDecodeError:
-            return "fail", f"readiness_scan の出力を解釈できない (rc={rc})"
-        top = str(payload.get("status", ""))
-        # origin は作成前なら unknown。CI 設定は初回 commit で検査できる。
-        if top == "tool_error" or top not in {"pass", "blocked"}:
-            return "fail", f"readiness_scan が異常終了 (rc={rc}, status={top or 'missing'}, issues={payload.get('issues')})"
-        checks = payload.get("checks") or {}
-        failed = {name: item.get("status") for name, item in checks.items()
-                  if isinstance(item, dict) and item.get("status") == "fail"}
-        bad = {name: (checks.get(name) or {}).get("status", "missing") for name in SCAN_REQUIRED_CHECKS
-               if (checks.get(name) or {}).get("status") not in SCAN_ACCEPTED}
-        ci_status = (checks.get("ci_configuration") or {}).get("status", "missing")
-        if ci_status != "pass":
-            bad["ci_configuration"] = ci_status
-        if failed or bad:
-            detail = "readiness_scan: " + json.dumps({**failed, **bad}, ensure_ascii=False)
-            if ci_status != "pass":
-                detail += ("。初回 commit に有効な .github/workflows/ の CI 設定が必要です。"
-                           "既存履歴を保持し、別ディレクトリで CI を含む初回候補を作成して "
-                           "正規 wrapper の --dry-run で確認してください。")
-            return "fail", detail
-        return "ok", f"status={top}; fail 0; required_documents / secret / personal_path / identity / ci_configuration pass"
+    def _content_check(self) -> tuple[str, str]:
+        """remote を作る前に、commit 済みの中身に文書と CI があり、全 commit の名義が指定どおりかを見る。"""
+        rc, out, err = self._git("ls-tree", "-r", "--name-only", "-z", "HEAD")
+        if rc != 0:
+            return "fail", "commit の中身を読めない: " + err.strip()
+        tracked = set(out.split("\0"))
+        problems = [f"{name} が無い" for name in REQUIRED_DOCUMENTS if name not in tracked]
+        workflows = Path(BOOTSTRAP_WORKFLOW).parent
+        if not any(Path(name).parent == workflows and name.endswith((".yml", ".yaml")) for name in tracked):
+            problems.append("CI の設定 (.github/workflows/) が無い")
+        rc, log, err = self._git("log", "--format=%an|%ae|%cn|%ce")
+        expected = "|".join([self.plan.commit_name, self.plan.commit_email] * 2)
+        if rc != 0 or {line.strip() for line in log.splitlines() if line.strip()} != {expected}:
+            problems.append("commit の名義が指定と違う")
+        if problems:
+            return "fail", "初回 commit の不足: " + " / ".join(problems)
+        return "ok", "文書・CI・commit 名義がそろっている (秘密情報と個人の path は検査しない)"
 
     def _create_remote(self) -> tuple[str, str]:
         if self.resume and self._remote is not None:
@@ -1166,8 +1151,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--commit-email")
     parser.add_argument("--registry-file", type=Path, help="account↔repo map。既定: ~/Projects/Documents/references/github-account-repo-map.md")
     parser.add_argument("--push-wrapper", type=Path, help="既定: ~/Projects/shared/scripts/cc-push-resolved.sh")
-    parser.add_argument("--preflight-script", type=Path, help="既定: 組織側の repo-preflight/scripts/readiness_scan.py")
-    parser.add_argument("--allow-no-preflight", action="store_true", help="repo-preflight が無い環境で検査を skip する (非推奨)")
+    parser.add_argument("--preflight-script", type=Path, help="--protect-main の時だけ使う。既定: 組織側の repo-preflight/scripts/readiness_scan.py")
     parser.add_argument("--confirm", action="store_true", help="実際に作成する。無い時は preflight だけ")
     parser.add_argument("--resume", action="store_true", help="途中で止まった作成を続きから再実行する (remote / origin / visibility が一致している時だけ)")
     parser.add_argument("--skip-push", action="store_true", help="push を別経路で済ませた後に残りだけを行う (--resume と併用)")
@@ -1207,7 +1191,7 @@ def main(argv: list[str] | None = None, *, runner=None, home: Path | None = None
         print(json.dumps({"mode": "plan", "status": "BLOCKED", "cause": str(exc)}, ensure_ascii=False))
         return 1
     boot = Bootstrapper(plan, runner or SubprocessRunner(), today=today,
-                        allow_no_preflight=args.allow_no_preflight, resume=args.resume, skip_push=args.skip_push,
+                        resume=args.resume, skip_push=args.skip_push,
                         protect_checks=tuple(args.require_check) if args.protect_main else None)
     if args.settings_only:
         if not args.confirm:

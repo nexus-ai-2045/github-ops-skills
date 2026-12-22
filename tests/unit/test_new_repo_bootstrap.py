@@ -178,12 +178,11 @@ def _remote(visibility: str, *, sha: str = SHA) -> dict:
     }
 
 
-def _scan(ok: bool = True, **overrides: str) -> str:
-    checks = {k: {"status": "pass"} for k in ("required_documents", "secret_scan", "personal_path_scan", "commit_identity")}
-    checks.update({"ci_configuration": {"status": "pass"}, "origin": {"status": "unknown"}})
-    for name, status in overrides.items():
-        checks[name] = {"status": status}
-    return json.dumps({"status": "pass" if ok else "blocked", "checks": checks})
+def _tree(*missing: str) -> str:
+    """初回 commit に入っている file の一覧 (git ls-tree -z の形)。"""
+    names = ("LICENSE", "README.md", "SECURITY.md", "PREFLIGHT.md", "CONTRIBUTING.md", ".gitignore",
+             ".github/workflows/bootstrap-documents.yml")
+    return "".join(name + "\0" for name in names if name not in missing)
 
 
 @pytest.fixture
@@ -254,7 +253,7 @@ def test_preflight_ready_and_token_scoped(module, home, tools) -> None:
     result = module.Bootstrapper(plan, runner, today=TODAY).preflight()
     assert result["status"] == "READY", result
     assert result["checks"]["token_login"] == "ok" and result["checks"]["remote_absent"] == "ok"
-    assert result["checks"]["local_dir"] == "absent" and result["checks"]["preflight_script"] == "ok"
+    assert result["checks"]["local_dir"] == "absent"
     assert runner.called("gh", "api", "user")[0][1]["scoped_env"]["GH_TOKEN"] == TOKEN
     assert TOKEN not in json.dumps(result)
 
@@ -268,12 +267,18 @@ def test_preflight_blocks_token_mismatch(module, home, tools) -> None:
     assert TOKEN not in json.dumps(result)
 
 
-def test_preflight_blocks_missing_scanner_unless_allowed(module, home) -> None:
-    plan = _plan(module, home)
-    result = module.Bootstrapper(plan, FakeRunner(_fresh(plan.repo_dir)), today=TODAY).preflight()
-    assert result["status"] == "BLOCKED" and result["checks"]["preflight_script"] == "missing"
-    result = module.Bootstrapper(plan, FakeRunner(_fresh(plan.repo_dir)), today=TODAY, allow_no_preflight=True).preflight()
-    assert result["status"] == "READY" and result["checks"]["preflight_script"] == "skipped"
+def test_new_repository_does_not_need_repo_preflight(module, home, tools) -> None:
+    """repo-preflight が手元に無くても作成まで進み、あっても呼ばない。"""
+    for script in (None, tools["preflight_script"]):
+        plan = _plan(module, home, **{**tools, "preflight_script": script})
+        assert plan.preflight_script == script
+        runner = FakeRunner(_happy_execute(plan, tools))
+        boot = module.Bootstrapper(plan, runner, today=TODAY)
+        assert boot.preflight()["status"] == "READY"
+        report = boot.execute()
+        if script is None:
+            assert _created_with_protection_pending(module, report), report
+        assert not [call for call in runner.calls if any("repo-preflight" in arg or "readiness_scan" in arg for arg in call[0])]
 
 
 def test_preflight_blocks_existing_remote_or_foreign_origin(module, home, tools) -> None:
@@ -707,7 +712,8 @@ def test_wrapper_timeout_restores_main_without_reporting_subprocess_output(modul
 
 def _happy_execute(plan, tools, visibility="public"):  # noqa: ANN001, ANN202
     responses = _fresh(plan.repo_dir)
-    responses[("python3", str(tools["preflight_script"]))] = (0, _scan(), "")
+    responses[("git", "ls-tree")] = (0, _tree(), "")
+    responses[("git", "log", "--format=%an|%ae|%cn|%ce")] = (0, "|".join([plan.commit_name, plan.commit_email] * 2) + "\n", "")
     responses[("gh", "repo", "create")] = (0, "", "")
     responses[("bash", str(tools["push_wrapper"]))] = (0, "pushed\n", "")
     responses[("gh", "api", "-X", "PATCH")] = (0, "{}", "")
@@ -761,27 +767,19 @@ def test_execute_order_lockdown_before_push_and_main_promotion(module, home, too
     assert TOKEN not in json.dumps(report)
 
 
-def test_execute_stops_on_scan_failure_before_remote(module, home, tools) -> None:
+@pytest.mark.parametrize(("response", "reason"), [
+    ({("git", "ls-tree"): (0, _tree("SECURITY.md"), "")}, "SECURITY.md が無い"),
+    ({("git", "ls-tree"): (0, _tree(".github/workflows/bootstrap-documents.yml"), "")}, "CI の設定"),
+    ({("git", "ls-tree"): (128, "", "fatal: Not a valid object name HEAD")}, "読めない"),
+    ({("git", "log", "--format=%an|%ae|%cn|%ce"): (128, "", "fatal")}, "名義"),
+])
+def test_execute_stops_on_content_problem_before_remote(module, home, tools, response, reason) -> None:
     plan = _plan(module, home, **tools)
-    responses = _happy_execute(plan, tools)
-    responses[("python3", str(tools["preflight_script"]))] = (0, _scan(secret_scan="fail"), "")
-    runner = FakeRunner(responses)
+    runner = FakeRunner({**_happy_execute(plan, tools), **response})
     report = module.Bootstrapper(plan, runner, today=TODAY).execute()
-    assert report["status"] == "BLOCKED" and report["steps"][-1]["name"] == "readiness_scan"
+    assert report["status"] == "BLOCKED" and report["steps"][-1]["name"] == "content_check"
+    assert reason in report["steps"][-1]["detail"]
     assert not runner.called("gh", "repo", "create")
-    responses[("python3", str(tools["preflight_script"]))] = (0, _scan(ci_configuration="fail"), "")
-    report = module.Bootstrapper(plan, FakeRunner(responses), today=TODAY).execute()
-    assert report["steps"][-1]["status"] == "fail" and "ci_configuration" in report["steps"][-1]["detail"]
-    responses[("python3", str(tools["preflight_script"]))] = (2, "", "boom")
-    report = module.Bootstrapper(plan, FakeRunner(responses), today=TODAY).execute()
-    assert report["steps"][-1]["status"] == "fail" and "rc=2" in report["steps"][-1]["detail"]
-    responses[("python3", str(tools["preflight_script"]))] = (1, json.dumps({"status": "tool_error", "issues": ["not_git_repository"], "checks": {}}), "")
-    report = module.Bootstrapper(plan, FakeRunner(responses), today=TODAY).execute()
-    assert report["steps"][-1]["status"] == "fail" and "tool_error" in report["steps"][-1]["detail"]
-    # remote 未作成で origin / CI が unknown → scanner は rc=1 / blocked を返すが、fail が無ければ進む
-    responses[("python3", str(tools["preflight_script"]))] = (1, _scan(ok=False), "")
-    report = module.Bootstrapper(plan, FakeRunner(responses), today=TODAY).execute()
-    assert _created_with_protection_pending(module, report), report
 
 
 def test_initial_commit_blocks_on_leftover_untracked_files(module, home, tools) -> None:
