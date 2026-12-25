@@ -65,20 +65,19 @@ flowchart TD
 
 ## できること
 
-- 新規 repository の作成を 1 本の fail-closed 手順にする（`scripts/bootstrap_repo.py` / skill `new-repo-bootstrap`）。置き場所・commit 名義・公開前文書・repo-preflight 検査・owner token での作成・canonical wrapper 経由の初回 push・公開直後の lockdown・read-back・台帳登録 branch の commit（台帳 repo の main checkout には書かず、push と PR は skill の手順で出す）を順番に行い、`--confirm` が無ければ preflight だけ
+- 新規 repository の作成を 1 本の fail-closed 手順にする（`scripts/bootstrap_repo.py` / skill `new-repo-bootstrap`）。置き場所・commit 名義・公開前文書・初回 commit の検査・owner token での作成・canonical wrapper 経由の初回 push・公開直後の lockdown・read-back・台帳登録 branch の commit（台帳 repo の main checkout には書かず、push と PR は skill の手順で出す）を順番に行い、`--confirm` が無ければ preflight だけ
 - GitHub CLI の active account と remote owner を照合する（`scripts/gh_identity_probe.py` / `scripts/preflight_write_gate.py`）
 - PR の title/body が日本語境界を満たすか検査する（CI: `PR日本語gate`）
 - runtime skill が `skills/` 正本からずれていないか検査する
 - skill manifest の `ssot_pointers` がこの repository に実在するかを `scripts/verify_skill_manifests.py` で CI 必須にする（[ADR-0005](docs/adr/0005-skill-manifest-pointers-must-exist-in-this-repository.md)）
 - ADR の採番が一意で、file 名と見出しの番号が一致するかを `scripts/verify_adr_numbering.py` で CI 必須にする（[ADR-0007](docs/adr/0007-adr-numbers-must-be-unique.md)）
 - `scripts/verify_*.py` が「対象が無い / 空」を pass にしないことを、repo の複製から対象だけを壊して実際に食わせ `scripts/verify_checker_contracts.py` で CI 必須にする（[ADR-0008](docs/adr/0008-checkers-must-reject-empty-subjects.md)。`adapters/*/verify_adapter.py` は返り値契約が異なるため対象外）
-- `tracked ∧ ignored` の新規増加を `ai-ratchet-gate` が CI で検出する（required check 未設定のため merge は機械強制しない）
 - review thread を本文推定せず、既存 audit 判定だけで扱う
 - `PUBLIC_READY.md` の visibility 宣言を未ログイン HTTP（200=PUBLIC / 404=PRIVATE）と `scripts/check_visibility_claim.py` で CI 照合する。owner ログインの `gh repo view` は公開 oracle ではない。不一致は BLOCKED
 - 現行 committed tree（既定 `--range HEAD`）の個人絶対パス pattern を `scripts/public_identity_guard.py` で検査する。`git show` 経由の blob は CommandRunner が先に `ghp_` / `github_pat_` 等を redact するため、この経路では committed GitHub token 形状を検出できない（秘匿は維持。token 検知を主張しない）
 - GitHub read-only L3 は既存の `scripts/run_read_only_e2e.py`（repository 外 overlay）。手順は [docs/operations.md](docs/operations.md)。`UNKNOWN` を READY にしない
 
-既存 CI（file 側）: `Core Suite CI`（pytest / adapter / skill manifest pointers / ADR 採番 / checker 契約 / visibility claim 等）、`ai-ratchet-gate`、`PR日本語gate`、`PRセルフレビュー（base監査 advisory）`。required status checks は Settings。
+既存 CI（file 側）: `Core Suite CI`（pytest / adapter / skill manifest pointers / ADR 採番 / checker 契約 / visibility claim 等）、`PR日本語gate`、`PRセルフレビュー（base監査 advisory）`。required status checks は Settings。
 
 やらないこと: visibility 変更の自動化、自動 merge、token の保存、home 設定の書き換え。
 
@@ -101,12 +100,11 @@ driftを人がレビューできる差分として返します。
 
 | 契約 | この repo での扱い |
 |---|---|
-| `repo-preflight` / `public-repo-readiness` | 公開前の判断材料。visibility は自動変更しない。必須文書名は repo-preflight の `PREFLIGHT.md` に合わせる |
+| `public-repo-readiness` | 公開前の判断材料。visibility は自動変更しない。公開判定の記録は `PREFLIGHT.md` に書く |
 | `new-repo-bootstrap` | 新規 repository の作成経路。`git init` / `gh repo create` を手で組み立てない |
 | この Core Suite | identity / 日本語 gate / adapter。正本は `skills/` |
 | `engineering-brain` | 判断が必要な作業のときだけ |
 | FDE | skill 内 FDE Packet と同じ契約 |
-| `ai-ratchet-gate` | 既存の昇格・回帰 gate。エンジンは再実装しない |
 | `nexus-management-os` | 運用 OS 側の既存契約 |
 | `nexus_ai` | mainline / 最新参照。第二複製にしない |
 
@@ -132,10 +130,9 @@ Issues、Wiki、Discussions、Projectsのうち、YAMLに書いた項目だけ�
 
 コードは [MIT License](LICENSE) です。Copyright (c) 2026 nexus_ai。
 
-検査ロジックの一部は sibling 正本を呼びます。
+既定の枝の保護（`--protect-main`）を使う時だけ、次の正本を呼びます。
 
 - [repo-preflight](https://github.com/nexus-ai-2045/repo-preflight)
-- [ai-ratchet-gate](https://github.com/nexus-ai-2045/ai-ratchet-gate)
 
 ## 次の文書
 

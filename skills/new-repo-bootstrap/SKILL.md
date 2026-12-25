@@ -4,7 +4,7 @@ description: >
   新しい GitHub repository を作る時の入口。「リポジトリを切る」「repo を新しく作る」「新規 repo」
   「git init したい」「gh repo create」「別リポジトリに分ける」「public で公開する repo を作る」と言われたら、
   自分で git init / gh repo create を組み立てず、必ずこの skill を使う。
-  置き場所の固定・commit 名義・公開前文書・repo-preflight 検査・owner の token での作成・公開直後の lockdown・
+  置き場所の固定・commit 名義・公開前文書・初回 commit の検査・owner の token での作成・公開直後の lockdown・
   canonical wrapper 経由の作業 branch push と API による main 作成・台帳登録 branch の commit・read-back を 1 本の script が順番に行い、
   台帳登録の push と PR は手順 4 で canonical wrapper から出す。
   Do NOT use for: 既存 repo への push / PR (commit-push-pr, github-cli-ops-guard)、公開判定の整備だけ (public-repo-readiness)。
@@ -45,7 +45,7 @@ python3 <skill dir>/scripts/bootstrap_repo.py --name <name> --visibility <public
 ```
 
    結果の `checks` を見る。`token_login: ok` / `remote_absent: ok` / `commit_identity: ok|n/a` /
-   `preflight_script: ok` / `registry_file: ok|skipped` でなければ止めて理由を報告する。よくある止まり方:
+   `registry_file: ok|skipped` でなければ止めて理由を報告する。よくある止まり方:
 
    | check | 意味 | 対処 |
    |---|---|---|
@@ -55,7 +55,6 @@ python3 <skill dir>/scripts/bootstrap_repo.py --name <name> --visibility <public
    | `remote_absent: ok_renamed_away` | 同名の旧 repo が別名へ変えられ、GitHub が転送しているだけ | 止まらない。同名で作り直してよい (作成で転送は終わる) |
    | `local_dir: has_origin` | 手元の directory に origin が既にある | 既存 repo。commit-push-pr を使う |
    | `commit_identity: mismatch` | 既存 commit が個人名義 | 公開 repo には出せない。作り直す |
-   | `preflight_script: missing` | repo-preflight の checkout が無い (preflight はここで BLOCKED) | `~/Projects/repos/nexus_ai/repo-preflight` を clone する。`--allow-no-preflight` は非推奨 |
    | `local_dir: nested_in_other_repo` | 指定 directory が別 repo の中 | 別の場所を指定する |
    | `remote_absent: exists_visibility_<x>` | `--resume` 先の remote の visibility が指定と違う | 指定を合わせるか、visibility 変更を別承認で行う |
    | `registry_file: not_git` / `no_origin_main` | 台帳の main checkout を特定できない (git の外、submodule 等) / 台帳 repo に origin/main が無い | 台帳は branch → PR でしか更新しない。台帳 repo の checkout を直す |
@@ -73,8 +72,10 @@ python3 <skill dir>/scripts/bootstrap_repo.py --name <name> --visibility <public
 python3 <skill dir>/scripts/bootstrap_repo.py --name <name> --visibility <public|private> --description "<一文>" --confirm --json
 ```
 
-   step は `preflight → prepare_local → set_identity → scaffold_docs → initial_commit → readiness_scan →
+   step は `preflight → prepare_local → set_identity → scaffold_docs → initial_commit → content_check →
    create_remote → repo_settings → lockdown (public のみ、push より先) → add_remote → push → promote_main → verify → register → branch_protection` の順。
+   `content_check` は、remote を作る前に、commit 済みの中身に README・LICENSE・SECURITY.md・CONTRIBUTING.md と CI の設定があり、全 commit の名義が指定どおりかを見る。秘密情報と個人の path は検査しないので、既存の中身を公開する時は人が見る。公開の repository は push より先に GitHub の secret scanning と送信時の保護を有効にする。
+   repo-preflight と AI Ratchet Gate は新しい repository に入れない (2026-12-22 の決定)。
    `repo_settings` は公開・非公開とも、統合後に head branch を自動で消す設定 (`delete_branch_on_merge`) を有効にし、読み戻して確かめる。
    既存の repository にこの設定だけを当てる時は `--name <name> --visibility <public|private> --settings-only --confirm` を使う。作成・push・台帳は触らない。
    既定の枝の保護は `--protect-main --require-check <検査の名前>`（検査ごとに繰り返す）で当てる。当てる中身はこの台本が持たず、repo-preflight の `scripts/github_settings_gate.py protection-plan`（中身の blob を `GATE_SCRIPT_BLOB` で固定）が出す計画に従う。条件の正本は repo-preflight の `references/github-settings.md` の「既定の枝に保護を当てる計画」。管理者も対象にし、検査名は直近のマージ済みプルリクエストで照らす。関門が `blocked` を返したら書き込まずに理由を報告する。`create` / `overlay` は、書き込む直前に保護を取り直して計画の指紋と比べ、違えば止まる。書いた後は計画の照会式で読み戻して照合する。固定した blob が手元に無ければ repo-preflight を fetch する。保護の書き込みには本人の承認が要る。
@@ -134,7 +135,7 @@ python3 <worktree>/shared/scripts/gh_write_guarded.py --repo-root <worktree> -- 
 
 - `gh` に owner の token が入っていること (script は `gh auth token --user <owner>` で取り、対象 process の env にだけ渡す)
 - canonical push wrapper `~/Projects/shared/scripts/cc-push-resolved.sh` (無ければ push は fail。`bootstrap/init` を別経路で push して `--resume --skip-push`)
-- repo-preflight の checkout `<local-root>/repo-preflight/scripts/readiness_scan.py` (無ければ fail-closed。`--allow-no-preflight` は非推奨)
+- `--protect-main` を使う時だけ、repo-preflight の checkout `<local-root>/repo-preflight` (保護の計画を出す関門をここから読む。作成には要らない)
 - account↔repo 台帳 `~/Projects/Documents/references/github-account-repo-map.md` (無ければ register は skip)。
   台帳 repo が origin/main を持ち、そこに台帳 file (挿入位置の行を含む) と `shared/scripts/cc-commit.sh` があり、
   `.worktrees/` が ignore されていること。これらは preflight で BLOCKED にする (repo を作ってから register で止まる主な原因)。

@@ -12,15 +12,15 @@ description: >
 > 起源: 2026-07-19 nanyo-prompt-orchestrator PR #1 整備セッション。
 > Codex bot レビューで「宣言と実装の不一致」を 3 件指摘された教訓を含む。
 > 監査元は各マシンの public-repo lockdown 監査 script。個人 home path は repository に書かない。
-> 機械検査の正本は sibling の `repo-preflight/scripts/readiness_scan.py`。手書きで文書を揃える前に必ず一度回す
-> (2026-09-05: skill だけ見て `PUBLIC_READY.md` を書き、scan で `PREFLIGHT.md` 不在になった事故の再発防止)。
-> 新規 repo の作成そのものは `new-repo-bootstrap` が担う (置き場所・名義・文書雛形・scan・作成・push・lockdown・登録)。
+> repo-preflight は各 repository に入れない (2026-12-22 の決定)。必須ファイルは下の表で、秘密情報は GitHub の
+> secret scanning と push protection で、個人の path と名義は `scripts/public_identity_guard.py` と人の目で確かめる。
+> 新規 repo の作成そのものは `new-repo-bootstrap` が担う (置き場所・名義・文書雛形・検査・作成・push・lockdown・登録)。
 
 ## 必須ファイル
 
 | ファイル | 要点 |
 |---|---|
-| `PREFLIGHT.md` | 公開判定の記録 (repo-preflight v0.2.0 以降の必須名。先頭に `<!-- repo-preflight:review-record -->`)。ローカル確認済み項目 + GitHub 側未検証項目を分けて書く。旧名 `PUBLIC_READY.md` は既存 repo でだけ残す。新規 repo で両方作らない。本文に `状態: 公開済み` または `状態: 非公開（公開済みではない）` の行を置く (`check_visibility_claim.py` が読む) |
+| `PREFLIGHT.md` | 公開判定の記録 (この名前に固定。先頭に `<!-- repo-preflight:review-record -->`)。ローカル確認済み項目 + GitHub 側未検証項目を分けて書く。旧名 `PUBLIC_READY.md` は既存 repo でだけ残す。新規 repo で両方作らない。本文に `状態: 公開済み` または `状態: 非公開（公開済みではない）` の行を置く (`check_visibility_claim.py` が読む) |
 | `SECURITY.md` | データ境界 / sensitive data 方針 / 報告経路 |
 | `LICENSE` | MIT (コード部分)。名義は **`Copyright (c) <year> nexus_ai`** — 個人名義は決して出さない |
 | `README.md` | 「ライセンスと出典」セクション |
