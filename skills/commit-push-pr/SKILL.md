@@ -120,18 +120,34 @@ description: 変更を commit → push → PR 作成まで扱う。まず操作�
 5. skill と一緒に配布される `references/pr-self-review.md` のセルフレビューを、手順 1 で取った差分
    （`commit-only` は今回のローカルコミット範囲、`push` / `pr` はこれから配送する範囲。いずれも未 tracked の新規 file を含む）に当てる
    - 複数リポジトリのレビュー指摘を一般化した停止条件 R1〜R14 と、20 項目の確認表
-   - 先に、同梱の `scripts/pr_review_preflight.py` で機械判定できる型（R6・R8）を差分の追加行に当てる。
-     読み順は確認表より前。機械で落ちる物は人の目で探さない
+   - 先に、同梱の `scripts/pr_review_preflight.py` で機械判定できる型（R6・R8）を、手順 1 の
+     `REVIEWED_TREE`（承認した path だけの snapshot）の追加行に当てる。作業ツリーの無関係な変更や
+     未 tracked file は見ない。読み順は確認表より前。機械で落ちる物は人の目で探さない
 
      ```bash
-     # push / pr は DIFF_BASE、commit-only は HEAD を渡す。<skill-dir> はこの SKILL.md のある場所
-     python3 <skill-dir>/scripts/pr_review_preflight.py --repo . --base "$DIFF_BASE"
-     # 未 tracked の新規 .py は git diff に出ないので、file を直接渡して全体を検査する
-     git ls-files --others --exclude-standard -- '*.py' | xargs -r python3 <skill-dir>/scripts/pr_review_preflight.py
+     set -Eeuo pipefail
+     STATE="$(git rev-parse --git-dir)/pr-self-review"   # 手順1のshellは終了済み。fileから復元する
+     REVIEWED_TREE=$(cat "$STATE/reviewed_tree")
+     REVIEWED_HEAD=$(cat "$STATE/reviewed_head")
+     if [ -f "$STATE/live_base" ]; then                  # push / pr
+       PREFLIGHT_BASE=$(git merge-base "$(cat "$STATE/live_base")" "$REVIEWED_HEAD")
+     else                                                # commit-only
+       PREFLIGHT_BASE=$REVIEWED_HEAD
+     fi
+     SNAPSHOT=$(git commit-tree "$REVIEWED_TREE" -p "$PREFLIGHT_BASE" -m pr-review-preflight)
+     PREFLIGHT_DIR=$(mktemp -d)
+     git worktree add --detach -q "$PREFLIGHT_DIR/tree" "$SNAPSHOT"
+     status=0
+     # <skill-dir> はこの SKILL.md のある場所
+     python3 <skill-dir>/scripts/pr_review_preflight.py \
+       --repo "$PREFLIGHT_DIR/tree" --base "$PREFLIGHT_BASE" || status=$?
+     git worktree remove --force "$PREFLIGHT_DIR/tree"
+     exit "$status"
      ```
 
      終了コード `1` は該当あり（直してから手順 1 をやり直す）、`2` は読めない・解析できない・git 失敗で、
-     未確定を合格にしない R1 として停止する。写しの正本は nexus_ai の `scripts/pr_review_preflight.py`。
+     未確定を合格にしない R1 として停止する。初回 push（手順 1 の読み替え）は比較元が無いので、
+     この検査は対象外として記録する。写しの正本は nexus_ai の `scripts/pr_review_preflight.py`。
      ここでは手で編集しない
    - 該当した項目は、直してから次へ進む。R1/R8/R11などの停止条件が `blocked` / `unknown`
      のままなら該当モードの操作を停止する。PR本文への事後説明は解除にならない。
