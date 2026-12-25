@@ -557,20 +557,25 @@ def scan_diff(repo: Path, base: str) -> list[Finding]:
         path = paths[-1]
         lines = added_line_numbers(diff)
         try:
-            source = (repo / path).read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            raise ToolError(f"{path}: UTF-8 として読めない") from None
+            source = read_python_source(repo / path)
+        except (OSError, UnicodeError, SyntaxError):
+            raise ToolError(f"{path}: Python のソースとして読めない") from None
         findings.extend(f for f in scan_source(path, source) if f.line in lines)
     return findings
+
+
+def read_python_source(path: Path) -> str:
+    with tokenize.open(path) as file:
+        return file.read()
 
 
 def scan_files(paths: list[str]) -> list[Finding]:
     findings = []
     for path in paths:
         try:
-            source = Path(path).read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            raise ToolError(f"{path}: UTF-8 として読めない") from None
+            source = read_python_source(Path(path))
+        except (OSError, UnicodeError, SyntaxError):
+            raise ToolError(f"{path}: Python のソースとして読めない") from None
         findings.extend(scan_source(path, source))
     return findings
 
