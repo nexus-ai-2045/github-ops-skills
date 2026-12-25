@@ -196,12 +196,38 @@ def synthesizes_home(node: ast.AST) -> bool:
     return False
 
 
+def fixture_options(function: ast.AST) -> dict[str, bool] | None:
+    for decorator in getattr(function, "decorator_list", []):
+        call = decorator if isinstance(decorator, ast.Call) else None
+        if dotted(call.func if call else decorator) in {"pytest.fixture", "fixture"}:
+            return {
+                k.arg: isinstance(k.value, ast.Constant) and k.value.value is True
+                for k in (call.keywords if call else [])
+                if k.arg
+            }
+    return None
+
+
 def home_synthesized_from(tree: ast.AST) -> dict[int, int]:
-    starts = {}
-    for function in ast.walk(tree):
-        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    functions = [
+        f
+        for f in ast.walk(tree)
+        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    isolating_fixtures = set()
+    autouse = False
+    for function in functions:
+        options = fixture_options(function)
+        if options is None or not any(synthesizes_home(n) for n in ast.walk(function)):
             continue
+        isolating_fixtures.add(function.name)
+        autouse = autouse or options.get("autouse", False)
+    starts = {}
+    for function in functions:
         lines = [n.lineno for n in ast.walk(function) if synthesizes_home(n)]
+        parameters = {a.arg for a in function.args.args + function.args.kwonlyargs}
+        if autouse or parameters & isolating_fixtures:
+            lines.append(0)
         if not lines:
             continue
         for node in ast.walk(function):
@@ -304,9 +330,29 @@ def reconfigured_streams(tree: ast.AST) -> set[str]:
             and node.func.attr == "reconfigure"
             and sets_utf8(node)
         ):
-            receiver = dotted(node.func.value)
-            streams |= {receiver} if receiver in STD_STREAMS else set(STD_STREAMS)
+            streams |= std_streams_bound_to(node.func.value, tree)
     return streams
+
+
+def std_streams_bound_to(receiver: ast.AST, tree: ast.AST) -> set[str]:
+    name = dotted(receiver)
+    if name in STD_STREAMS:
+        return {name}
+    if not isinstance(receiver, ast.Name):
+        return set()
+    bound = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.For) and dotted(node.target) == name:
+            values = node.iter.elts if isinstance(node.iter, (ast.Tuple, ast.List)) else []
+        elif isinstance(node, ast.Assign) and any(dotted(t) == name for t in node.targets):
+            values = [node.value]
+        else:
+            continue
+        candidates = {dotted(value) for value in values}
+        if not candidates or not candidates <= STD_STREAMS:
+            return set()
+        bound |= candidates
+    return bound
 
 
 def sets_utf8(call: ast.Call) -> bool:
