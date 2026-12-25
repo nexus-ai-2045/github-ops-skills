@@ -150,9 +150,49 @@ def is_real_home(node: ast.AST) -> bool:
     return False
 
 
+HOME_VARIABLES = frozenset({"HOME", "USERPROFILE"})
+HOME_RESOLVERS = frozenset({"Path.home", "pathlib.Path.home", "os.path.expanduser"})
+
+
+def synthesizes_home(node: ast.AST) -> bool:
+    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+        return False
+    first = node.args[0] if node.args else None
+    if node.func.attr == "setenv":
+        return isinstance(first, ast.Constant) and first.value in HOME_VARIABLES
+    if node.func.attr == "setattr":
+        if isinstance(first, ast.Constant) and isinstance(first.value, str):
+            return first.value in HOME_RESOLVERS
+        second = node.args[1] if len(node.args) > 1 else None
+        target = (
+            f"{dotted(first)}.{second.value}"
+            if first is not None
+            and isinstance(second, ast.Constant)
+            and isinstance(second.value, str)
+            else ""
+        )
+        return target in HOME_RESOLVERS or target.endswith(".Path.home")
+    return False
+
+
+def home_synthesized_from(tree: ast.AST) -> dict[int, int]:
+    starts = {}
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        lines = [n.lineno for n in ast.walk(function) if synthesizes_home(n)]
+        if not lines:
+            continue
+        for node in ast.walk(function):
+            if hasattr(node, "lineno"):
+                starts[id(node)] = min(lines)
+    return starts
+
+
 def check_real_home(path: str, tree: ast.AST) -> list[Finding]:
     if not is_test_file(path):
         return []
+    synthesized = home_synthesized_from(tree)
     return [
         Finding(
             path,
@@ -162,7 +202,7 @@ def check_real_home(path: str, tree: ast.AST) -> list[Finding]:
             "テストが実行者のホームに依存している。tmp_path と monkeypatch で合成したホームを使う",
         )
         for node in ast.walk(tree)
-        if is_real_home(node)
+        if is_real_home(node) and node.lineno <= synthesized.get(id(node), node.lineno)
     ]
 
 
@@ -376,22 +416,37 @@ def added_line_numbers(diff: str) -> set[int]:
     return added
 
 
+def changed_python_files(repo: Path, merge_base: str) -> list[tuple[str, ...]]:
+    fields = git(
+        repo, "diff", "--name-status", "-z", "-M", "--diff-filter=d", merge_base
+    ).split("\0")
+    changes = []
+    index = 0
+    while index < len(fields) and fields[index]:
+        status = fields[index]
+        width = 2 if status[0] in "RC" else 1
+        paths = tuple(fields[index + 1 : index + 1 + width])
+        index += 1 + width
+        if paths[-1].endswith(".py"):
+            changes.append(paths)
+    return sorted(changes, key=lambda paths: paths[-1])
+
+
 def scan_diff(repo: Path, base: str) -> list[Finding]:
     merge_base = git(repo, "merge-base", base, "HEAD").strip()
-    names = git(
-        repo, "diff", "--name-only", "-z", "--diff-filter=d", merge_base, "--", "*.py"
-    )
     findings = []
-    for path in sorted(name for name in names.split("\0") if name):
+    for paths in changed_python_files(repo, merge_base):
         diff = git(
             repo,
             "diff",
             "--unified=0",
             "--no-color",
+            "-M",
             merge_base,
             "--",
-            f":(literal){path}",
+            *(f":(literal){path}" for path in paths),
         )
+        path = paths[-1]
         lines = added_line_numbers(diff)
         try:
             source = (repo / path).read_text(encoding="utf-8")
