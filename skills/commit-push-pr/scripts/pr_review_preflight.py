@@ -358,38 +358,73 @@ def check_unguarded_tool(path: str, tree: ast.Module) -> list[Finding]:
     return findings
 
 
+SCOPES = (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+
+
+def scope_nodes(scope: ast.AST) -> list[ast.AST]:
+    nodes, pending = [], list(ast.iter_child_nodes(scope))
+    while pending:
+        node = pending.pop()
+        nodes.append(node)
+        if not isinstance(node, SCOPES):
+            pending.extend(ast.iter_child_nodes(node))
+    return nodes
+
+
 def reconfigured_streams(tree: ast.AST) -> set[str]:
     streams = set()
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "reconfigure"
-            and sets_utf8(node)
-        ):
-            streams |= std_streams_bound_to(node.func.value, tree)
+    for scope in ast.walk(tree):
+        if not isinstance(scope, SCOPES):
+            continue
+        nodes = scope_nodes(scope)
+        for node in nodes:
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "reconfigure"
+                and sets_utf8(node)
+            ):
+                streams |= std_streams_bound_to(node.func.value, nodes)
     return streams
 
 
-def std_streams_bound_to(receiver: ast.AST, tree: ast.AST) -> set[str]:
+def std_streams_bound_to(receiver: ast.AST, nodes: list[ast.AST]) -> set[str]:
     name = dotted(receiver)
     if name in STD_STREAMS:
         return {name}
     if not isinstance(receiver, ast.Name):
+        return set(STD_STREAMS)
+    values = [value for node in nodes for value in bound_values(node, name)]
+    if values and all(opens_a_file(value) for value in values):
         return set()
-    bound = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.For) and dotted(node.target) == name:
-            values = node.iter.elts if isinstance(node.iter, (ast.Tuple, ast.List)) else []
-        elif isinstance(node, ast.Assign) and any(dotted(t) == name for t in node.targets):
-            values = [node.value]
-        else:
-            continue
-        candidates = {dotted(value) for value in values}
-        if not candidates or not candidates <= STD_STREAMS:
-            return set()
-        bound |= candidates
-    return bound
+    resolved = {dotted(value) for value in values}
+    return resolved if values and resolved <= STD_STREAMS else set(STD_STREAMS)
+
+
+def bound_values(node: ast.AST, name: str) -> list[ast.AST]:
+    if isinstance(node, ast.For) and dotted(node.target) == name:
+        if isinstance(node.iter, (ast.Tuple, ast.List)):
+            return list(node.iter.elts)
+        return [node.iter]
+    if isinstance(node, ast.Assign) and any(dotted(t) == name for t in node.targets):
+        return [node.value]
+    if isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+        if dotted(node.target) == name and node.value is not None:
+            return [node.value]
+    if isinstance(node, (ast.With, ast.AsyncWith)):
+        return [
+            item.context_expr
+            for item in node.items
+            if item.optional_vars is not None and dotted(item.optional_vars) == name
+        ]
+    return []
+
+
+def opens_a_file(value: ast.AST) -> bool:
+    return isinstance(value, ast.Call) and (
+        dotted(value.func) in {"open", "io.open"}
+        or (isinstance(value.func, ast.Attribute) and value.func.attr == "open")
+    )
 
 
 def sets_utf8(call: ast.Call) -> bool:
