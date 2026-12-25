@@ -210,25 +210,38 @@ def fixture_options(function: ast.AST) -> dict[str, bool] | None:
     return None
 
 
-def home_synthesized_from(tree: ast.AST) -> dict[int, int]:
-    functions = [
-        f
-        for f in ast.walk(tree)
-        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
-    ]
-    isolating_fixtures = set()
-    autouse = False
-    for function in functions:
+def isolating_fixtures(scope: ast.AST) -> tuple[set[str], bool]:
+    names, autouse = set(), False
+    for function in getattr(scope, "body", []):
         options = fixture_options(function)
         if options is None or not any(synthesizes_home(n) for n in ast.walk(function)):
             continue
-        isolating_fixtures.add(function.name)
+        names.add(function.name)
         autouse = autouse or options.get("autouse", False)
+    return names, autouse
+
+
+def home_synthesized_from(tree: ast.AST) -> dict[int, int]:
+    visible: dict[int, tuple[set[str], bool]] = {}
+
+    def visit(scope: ast.AST, inherited: tuple[set[str], bool]) -> None:
+        names, autouse = isolating_fixtures(scope)
+        here = (inherited[0] | names, inherited[1] or autouse)
+        for child in getattr(scope, "body", []):
+            if isinstance(child, ast.ClassDef):
+                visit(child, here)
+            elif isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                visible[id(child)] = here
+
+    visit(tree, (set(), False))
     starts = {}
-    for function in functions:
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
         lines = [n.lineno for n in ast.walk(function) if synthesizes_home(n)]
+        names, autouse = visible.get(id(function), (set(), False))
         parameters = {a.arg for a in function.args.args + function.args.kwonlyargs}
-        if autouse or parameters & isolating_fixtures:
+        if autouse or parameters & names:
             lines.append(0)
         if not lines:
             continue
