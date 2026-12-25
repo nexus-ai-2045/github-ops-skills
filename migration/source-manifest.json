@@ -95,9 +95,9 @@
       "source_root": "shared",
       "source_path": "skills/commit-push-pr/manifest.yaml",
       "target_path": "skills/commit-push-pr/manifest.yaml",
-      "sha256": "c8c2d6d59eac1151f99485d35ed293dec418f5075ca6e333d4cdea40b5256e5c",
+      "sha256": "e2c99bab41be8b7e6c06677d23051f30f9d937442161e489ab7de3b40f67e4ce",
       "source_sha256": "af52ddeef7d54a38cf46d69ca2e2313512adcbdf84f68b6a05f821f74eb22ab2",
-      "target_sha256": "c8c2d6d59eac1151f99485d35ed293dec418f5075ca6e333d4cdea40b5256e5c",
+      "target_sha256": "e2c99bab41be8b7e6c06677d23051f30f9d937442161e489ab7de3b40f67e4ce",
       "normalized": false
     },
     {
@@ -113,9 +113,9 @@
       "source_root": "shared",
       "source_path": "skills/commit-push-pr/SKILL.md",
       "target_path": "skills/commit-push-pr/SKILL.md",
-      "sha256": "1b42740e17e2b758188955435ae8608e249f33646e996d724dec2dfa3414863d",
+      "sha256": "f2ecf7f355d26fee56109cc7dfcace4305d65ad719605dd1b6b33722fda36f3a",
       "source_sha256": "afa961848ff3b6e312bc06fcaca3fd1dcd47c73f0280eafb0263863f16896a76",
-      "target_sha256": "1b42740e17e2b758188955435ae8608e249f33646e996d724dec2dfa3414863d",
+      "target_sha256": "f2ecf7f355d26fee56109cc7dfcace4305d65ad719605dd1b6b33722fda36f3a",
       "normalized": true
     },
     {

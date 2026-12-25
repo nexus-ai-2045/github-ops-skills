@@ -7,11 +7,13 @@ runtimes:
     files:
       - SKILL.md
       - references/pr-self-review.md
+      - scripts/pr_review_preflight.py
   codex:
     mode: copy
     files:
       - SKILL.md
       - references/pr-self-review.md
+      - scripts/pr_review_preflight.py
     extra:
       agents/openai.yaml: runtime/agents/openai.yaml
   grok:
@@ -19,6 +21,7 @@ runtimes:
     files:
       - SKILL.md
       - references/pr-self-review.md
+      - scripts/pr_review_preflight.py
 duplication_guard:
   enabled: true
   max_overlap_lines: 2
