@@ -113,9 +113,9 @@
       "source_root": "shared",
       "source_path": "skills/commit-push-pr/SKILL.md",
       "target_path": "skills/commit-push-pr/SKILL.md",
-      "sha256": "46369c8acfdf846851a1e6c84def96f28fb1931f2872afe7398868047bd82c7e",
+      "sha256": "03e4ac4456addfca7b7458c988aa0b58a37e177f78fdde988d2e83fb9dd40f2c",
       "source_sha256": "afa961848ff3b6e312bc06fcaca3fd1dcd47c73f0280eafb0263863f16896a76",
-      "target_sha256": "46369c8acfdf846851a1e6c84def96f28fb1931f2872afe7398868047bd82c7e",
+      "target_sha256": "03e4ac4456addfca7b7458c988aa0b58a37e177f78fdde988d2e83fb9dd40f2c",
       "normalized": true
     },
     {

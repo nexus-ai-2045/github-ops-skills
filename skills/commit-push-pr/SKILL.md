@@ -134,7 +134,9 @@ description: 変更を commit → push → PR 作成まで扱う。まず操作�
      else                                                # commit-only
        PREFLIGHT_BASE=$REVIEWED_HEAD
      fi
-     SNAPSHOT=$(git commit-tree "$REVIEWED_TREE" -p "$PREFLIGHT_BASE" -m pr-review-preflight)
+     # 一時の commit は push しない。名義の設定が無い環境でも作れるように仮の名前を渡す
+     SNAPSHOT=$(git -c user.name=pr-review-preflight -c user.email=preflight@example.invalid \
+       commit-tree "$REVIEWED_TREE" -p "$PREFLIGHT_BASE" -m pr-review-preflight)
      PREFLIGHT_DIR=$(mktemp -d)
      git worktree add --detach -q "$PREFLIGHT_DIR/tree" "$SNAPSHOT"
      status=0
