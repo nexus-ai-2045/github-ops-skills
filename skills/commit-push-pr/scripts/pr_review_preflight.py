@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import argparse
 import ast
+import io
 import json
 import re
 import subprocess
 import sys
+import tokenize
 from dataclasses import asdict, dataclass
 from pathlib import Path, PurePosixPath
 
@@ -269,7 +271,9 @@ def external_tool(call: ast.Call) -> str | None:
     return None if head.value in ALWAYS_PRESENT_TOOLS else head.value
 
 
-def guarded_tools(nodes: list[ast.AST]) -> set[str]:
+def guarded_tools(
+    nodes: list[ast.AST], named: dict[str, set[str]] | None = None
+) -> set[str]:
     tools = set()
     for root in nodes:
         for node in ast.walk(root):
@@ -280,12 +284,31 @@ def guarded_tools(nodes: list[ast.AST]) -> set[str]:
                 and isinstance(node.args[0], ast.Constant)
             ):
                 tools.add(node.args[0].value)
+            elif isinstance(node, ast.Name) and named:
+                tools |= named.get(node.id, set())
     return tools
+
+
+def named_guards(tree: ast.Module) -> dict[str, set[str]]:
+    named = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        else:
+            continue
+        tools = guarded_tools([value])
+        for target in targets:
+            if isinstance(target, ast.Name) and tools:
+                named[target.id] = tools
+    return named
 
 
 def check_unguarded_tool(path: str, tree: ast.Module) -> list[Finding]:
     if not is_test_file(path):
         return []
+    named = named_guards(tree)
     module_guards = guarded_tools(
         [
             node
@@ -295,7 +318,8 @@ def check_unguarded_tool(path: str, tree: ast.Module) -> list[Finding]:
                 isinstance(target, ast.Name) and target.id == "pytestmark"
                 for target in getattr(node, "targets", [getattr(node, "target", None)])
             )
-        ]
+        ],
+        named,
     )
     findings = []
     for function in ast.walk(tree):
@@ -304,7 +328,7 @@ def check_unguarded_tool(path: str, tree: ast.Module) -> list[Finding]:
         if not function.name.startswith("test"):
             continue
         guards = module_guards | guarded_tools(
-            [*function.decorator_list, *function.body]
+            [*function.decorator_list, *function.body], named
         )
         for node in ast.walk(function):
             tool = external_tool(node) if isinstance(node, ast.Call) else None
@@ -448,8 +472,25 @@ def scan_source(path: str, source: str) -> list[Finding]:
         tree = ast.parse(source, filename=path)
     except SyntaxError as exc:
         raise ToolError(f"{path}: 構文を解けない ({exc.lineno} 行目)") from None
-    findings = [finding for check in CHECKS for finding in check(path, tree)]
+    acknowledged = acknowledged_lines(source)
+    findings = [
+        finding
+        for check in CHECKS
+        for finding in check(path, tree)
+        if finding.line not in acknowledged
+    ]
     return sorted(set(findings), key=lambda f: (f.path, f.line, f.check))
+
+
+ACKNOWLEDGEMENT = re.compile(r"#\s*pr-review-preflight:\s*ok\s+\S")
+
+
+def acknowledged_lines(source: str) -> set[int]:
+    return {
+        token.start[0]
+        for token in tokenize.generate_tokens(io.StringIO(source).readline)
+        if token.type == tokenize.COMMENT and ACKNOWLEDGEMENT.match(token.string)
+    }
 
 
 def git(repo: Path, *args: str) -> str:
@@ -567,6 +608,11 @@ def main(argv: list[str] | None = None) -> int:
     else:
         for f in findings:
             print(f"{f.path}:{f.line}: {f.rule} {f.check}: {f.message}")
+        if findings:
+            print(
+                "誤検知なら、その行に `# pr-review-preflight: ok <理由>` を書く",
+                file=sys.stderr,
+            )
     return 1 if findings else 0
 
 
