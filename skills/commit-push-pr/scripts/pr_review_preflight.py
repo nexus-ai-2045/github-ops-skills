@@ -90,6 +90,12 @@ def exception_text_uses(handler: ast.ExceptHandler) -> list[int]:
     name = handler.name
     if name is None or not caught_names(handler) & PATH_CARRYING_EXCEPTIONS:
         return []
+    parents = {
+        child: parent
+        for statement in handler.body
+        for parent in ast.walk(statement)
+        for child in ast.iter_child_nodes(parent)
+    }
     lines = []
     for statement in handler.body:
         for node in ast.walk(statement):
@@ -104,9 +110,24 @@ def exception_text_uses(handler: ast.ExceptHandler) -> list[int]:
                 and isinstance(node.value, ast.Name)
                 and node.value.id == name
             )
-            if formats_exception:
+            if formats_exception and not only_classifies(node, parents):
                 lines.append(node.lineno)
     return lines
+
+
+TEXT_PREDICATES = frozenset({"startswith", "endswith"})
+
+
+def only_classifies(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+    text = parents.get(node) if isinstance(node, ast.FormattedValue) else node
+    parent = parents.get(text)
+    if isinstance(parent, ast.Compare):
+        return True
+    return (
+        isinstance(parent, ast.Attribute)
+        and parent.attr in TEXT_PREDICATES
+        and isinstance(parents.get(parent), ast.Call)
+    )
 
 
 def check_exception_text(path: str, tree: ast.AST) -> list[Finding]:
