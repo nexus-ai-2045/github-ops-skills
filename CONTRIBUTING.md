@@ -45,6 +45,8 @@ Grok を使っている場合だけ、runtime 差分も見ます。`$HOME/.grok/
 .venv/bin/python scripts/skill_drift_check.py --repo . --runtime grok --local-root "$HOME/.grok/skills" --json
 ```
 
+自動検査の job は30分で打ち切ります（`timeout-minutes: 30`）。処理が止まっても、既定の6時間まで動き続けません。
+
 公開面・L3 の既存検査（新規 script は足さない）:
 
 ```sh

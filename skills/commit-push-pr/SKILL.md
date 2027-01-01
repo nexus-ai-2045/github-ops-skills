@@ -120,6 +120,37 @@ description: 変更を commit → push → PR 作成まで扱う。まず操作�
 5. skill と一緒に配布される `references/pr-self-review.md` のセルフレビューを、手順 1 で取った差分
    （`commit-only` は今回のローカルコミット範囲、`push` / `pr` はこれから配送する範囲。いずれも未 tracked の新規 file を含む）に当てる
    - 複数リポジトリのレビュー指摘を一般化した停止条件 R1〜R14 と、20 項目の確認表
+   - 先に、同梱の `scripts/pr_review_preflight.py` で機械判定できる型（R6・R8）を、手順 1 の
+     `REVIEWED_TREE`（承認した path だけの snapshot）の追加行に当てる。作業ツリーの無関係な変更や
+     未 tracked file は見ない。読み順は確認表より前。機械で落ちる物は人の目で探さない
+
+     ```bash
+     set -Eeuo pipefail
+     STATE="$(git rev-parse --git-dir)/pr-self-review"   # 手順1のshellは終了済み。fileから復元する
+     REVIEWED_TREE=$(cat "$STATE/reviewed_tree")
+     REVIEWED_HEAD=$(cat "$STATE/reviewed_head")
+     if [ -f "$STATE/live_base" ]; then                  # push / pr
+       PREFLIGHT_BASE=$(git merge-base "$(cat "$STATE/live_base")" "$REVIEWED_HEAD")
+     else                                                # commit-only
+       PREFLIGHT_BASE=$REVIEWED_HEAD
+     fi
+     # 一時の commit は push しない。名義の設定が無い環境でも作れるように仮の名前を渡す
+     SNAPSHOT=$(git -c user.name=pr-review-preflight -c user.email=preflight@example.invalid \
+       commit-tree "$REVIEWED_TREE" -p "$PREFLIGHT_BASE" -m pr-review-preflight)
+     PREFLIGHT_DIR=$(mktemp -d)
+     git worktree add --detach -q "$PREFLIGHT_DIR/tree" "$SNAPSHOT"
+     status=0
+     # <skill-dir> はこの SKILL.md のある場所
+     python3 <skill-dir>/scripts/pr_review_preflight.py \
+       --repo "$PREFLIGHT_DIR/tree" --base "$PREFLIGHT_BASE" || status=$?
+     git worktree remove --force "$PREFLIGHT_DIR/tree"
+     exit "$status"
+     ```
+
+     終了コード `1` は該当あり（直してから手順 1 をやり直す）、`2` は読めない・解析できない・git 失敗で、
+     未確定を合格にしない R1 として停止する。初回 push（手順 1 の読み替え）は比較元が無いので、
+     この検査は対象外として記録する。写しの正本は nexus_ai の `scripts/pr_review_preflight.py`。
+     ここでは手で編集しない
    - 該当した項目は、直してから次へ進む。R1/R8/R11などの停止条件が `blocked` / `unknown`
      のままなら該当モードの操作を停止する。PR本文への事後説明は解除にならない。
      例外は、対象・影響・期限を明記した人間のリスク承認を commit・push より前に記録した場合だけ
