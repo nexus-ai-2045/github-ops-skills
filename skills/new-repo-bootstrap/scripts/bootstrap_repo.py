@@ -719,8 +719,9 @@ class Bootstrapper:
         problems = [f"{name} が無い" for name in REQUIRED_DOCUMENTS if name not in tracked]
         problems += [f"{name} が空" for name in REQUIRED_DOCUMENTS if tracked.get(name) == "0"]
         workflows = Path(BOOTSTRAP_WORKFLOW).parent
-        if not any(Path(name).parent == workflows and name.endswith((".yml", ".yaml")) for name in tracked):
-            problems.append("CI の設定 (.github/workflows/) が無い")
+        if not any(Path(name).parent == workflows and name.endswith((".yml", ".yaml")) and size != "0"
+                   for name, size in tracked.items()):
+            problems.append("CI の設定 (.github/workflows/) が無いか空")
         rc, log, err = self._git("log", "--format=%an|%ae|%cn|%ce")
         expected = "|".join([self.plan.commit_name, self.plan.commit_email] * 2)
         if rc != 0 or {line.strip() for line in log.splitlines() if line.strip()} != {expected}:

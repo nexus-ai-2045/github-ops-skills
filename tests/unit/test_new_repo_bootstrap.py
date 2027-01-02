@@ -772,6 +772,7 @@ def test_execute_order_lockdown_before_push_and_main_promotion(module, home, too
     ({("git", "ls-tree"): (0, _tree("PREFLIGHT.md"), "")}, "PREFLIGHT.md が無い"),
     ({("git", "ls-tree"): (0, _tree(empty="SECURITY.md"), "")}, "SECURITY.md が空"),
     ({("git", "ls-tree"): (0, _tree(".github/workflows/bootstrap-documents.yml"), "")}, "CI の設定"),
+    ({("git", "ls-tree"): (0, _tree(empty=".github/workflows/bootstrap-documents.yml"), "")}, "CI の設定"),
     ({("git", "ls-tree"): (128, "", "fatal: Not a valid object name HEAD")}, "読めない"),
     ({("git", "log", "--format=%an|%ae|%cn|%ce"): (128, "", "fatal")}, "名義"),
 ])
