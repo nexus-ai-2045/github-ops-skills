@@ -178,11 +178,11 @@ def _remote(visibility: str, *, sha: str = SHA) -> dict:
     }
 
 
-def _tree(*missing: str) -> str:
-    """初回 commit に入っている file の一覧 (git ls-tree -z の形)。"""
+def _tree(*missing: str, empty: str = "") -> str:
+    """初回 commit に入っている file の一覧 (git ls-tree -l -z の形)。"""
     names = ("LICENSE", "README.md", "SECURITY.md", "PREFLIGHT.md", "CONTRIBUTING.md", ".gitignore",
              ".github/workflows/bootstrap-documents.yml")
-    return "".join(name + "\0" for name in names if name not in missing)
+    return "".join(f"100644 blob {SHA} {0 if name == empty else 12:>7}\t{name}\0" for name in names if name not in missing)
 
 
 @pytest.fixture
@@ -770,6 +770,7 @@ def test_execute_order_lockdown_before_push_and_main_promotion(module, home, too
 @pytest.mark.parametrize(("response", "reason"), [
     ({("git", "ls-tree"): (0, _tree("SECURITY.md"), "")}, "SECURITY.md が無い"),
     ({("git", "ls-tree"): (0, _tree("PREFLIGHT.md"), "")}, "PREFLIGHT.md が無い"),
+    ({("git", "ls-tree"): (0, _tree(empty="SECURITY.md"), "")}, "SECURITY.md が空"),
     ({("git", "ls-tree"): (0, _tree(".github/workflows/bootstrap-documents.yml"), "")}, "CI の設定"),
     ({("git", "ls-tree"): (128, "", "fatal: Not a valid object name HEAD")}, "読めない"),
     ({("git", "log", "--format=%an|%ae|%cn|%ce"): (128, "", "fatal")}, "名義"),

@@ -257,9 +257,9 @@
       "source_root": "github-ops-skills",
       "source_path": "skills/new-repo-bootstrap/scripts/bootstrap_repo.py",
       "target_path": "skills/new-repo-bootstrap/scripts/bootstrap_repo.py",
-      "sha256": "2257f2dc115c843a17e1100cbbecef0cb910d623eb1626e77e7dcd3f921f047b",
-      "source_sha256": "2257f2dc115c843a17e1100cbbecef0cb910d623eb1626e77e7dcd3f921f047b",
-      "target_sha256": "2257f2dc115c843a17e1100cbbecef0cb910d623eb1626e77e7dcd3f921f047b",
+      "sha256": "426445f0f24d3924021c49e69d9ae313a82cb845d63fbf70ed800cfc9ad802df",
+      "source_sha256": "426445f0f24d3924021c49e69d9ae313a82cb845d63fbf70ed800cfc9ad802df",
+      "target_sha256": "426445f0f24d3924021c49e69d9ae313a82cb845d63fbf70ed800cfc9ad802df",
       "normalized": false
     },
     {

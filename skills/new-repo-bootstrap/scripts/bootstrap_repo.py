@@ -711,11 +711,13 @@ class Bootstrapper:
 
     def _content_check(self) -> tuple[str, str]:
         """remote を作る前に、commit 済みの中身に文書と CI があり、全 commit の名義が指定どおりかを見る。"""
-        rc, out, err = self._git("ls-tree", "-r", "--name-only", "-z", "HEAD")
+        rc, out, err = self._git("ls-tree", "-r", "-l", "-z", "HEAD")
         if rc != 0:
             return "fail", "commit の中身を読めない: " + err.strip()
-        tracked = set(out.split("\0"))
+        entries = (entry.partition("\t") for entry in out.split("\0") if entry)
+        tracked = {name: meta.split()[-1] for meta, _, name in entries}  # path -> byte 数
         problems = [f"{name} が無い" for name in REQUIRED_DOCUMENTS if name not in tracked]
+        problems += [f"{name} が空" for name in REQUIRED_DOCUMENTS if tracked.get(name) == "0"]
         workflows = Path(BOOTSTRAP_WORKFLOW).parent
         if not any(Path(name).parent == workflows and name.endswith((".yml", ".yaml")) for name in tracked):
             problems.append("CI の設定 (.github/workflows/) が無い")
