@@ -248,18 +248,18 @@
       "source_root": "github-ops-skills",
       "source_path": "skills/new-repo-bootstrap/SKILL.md",
       "target_path": "skills/new-repo-bootstrap/SKILL.md",
-      "sha256": "4b825c2a184695c834cef5624b2fdc789945a6df1e717decc59157014b2dc630",
-      "source_sha256": "4b825c2a184695c834cef5624b2fdc789945a6df1e717decc59157014b2dc630",
-      "target_sha256": "4b825c2a184695c834cef5624b2fdc789945a6df1e717decc59157014b2dc630",
+      "sha256": "d1f785a80c4208f1fa557ad883dbd513156bf1345861fa4331821c38ebaef465",
+      "source_sha256": "d1f785a80c4208f1fa557ad883dbd513156bf1345861fa4331821c38ebaef465",
+      "target_sha256": "d1f785a80c4208f1fa557ad883dbd513156bf1345861fa4331821c38ebaef465",
       "normalized": false
     },
     {
       "source_root": "github-ops-skills",
       "source_path": "skills/new-repo-bootstrap/scripts/bootstrap_repo.py",
       "target_path": "skills/new-repo-bootstrap/scripts/bootstrap_repo.py",
-      "sha256": "71760508db1c427e1c67f82cd89c3b5f16cd273d905bb66a37ed64b11f2ee5c2",
-      "source_sha256": "71760508db1c427e1c67f82cd89c3b5f16cd273d905bb66a37ed64b11f2ee5c2",
-      "target_sha256": "71760508db1c427e1c67f82cd89c3b5f16cd273d905bb66a37ed64b11f2ee5c2",
+      "sha256": "2257f2dc115c843a17e1100cbbecef0cb910d623eb1626e77e7dcd3f921f047b",
+      "source_sha256": "2257f2dc115c843a17e1100cbbecef0cb910d623eb1626e77e7dcd3f921f047b",
+      "target_sha256": "2257f2dc115c843a17e1100cbbecef0cb910d623eb1626e77e7dcd3f921f047b",
       "normalized": false
     },
     {

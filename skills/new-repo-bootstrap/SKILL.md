@@ -74,7 +74,7 @@ python3 <skill dir>/scripts/bootstrap_repo.py --name <name> --visibility <public
 
    step は `preflight → prepare_local → set_identity → scaffold_docs → initial_commit → content_check →
    create_remote → repo_settings → lockdown (public のみ、push より先) → add_remote → push → promote_main → verify → register → branch_protection` の順。
-   `content_check` は、remote を作る前に、commit 済みの中身に README・LICENSE・SECURITY.md・CONTRIBUTING.md と CI の設定があり、全 commit の名義が指定どおりかを見る。秘密情報と個人の path は検査しないので、既存の中身を公開する時は人が見る。公開の repository は push より先に GitHub の secret scanning と送信時の保護を有効にする。
+   `content_check` は、remote を作る前に、commit 済みの中身に README・LICENSE・SECURITY.md・PREFLIGHT.md・CONTRIBUTING.md と CI の設定があり、全 commit の名義が指定どおりかを見る。秘密情報と個人の path は検査しないので、既存の中身を公開する時は人が見る。公開の repository は push より先に GitHub の secret scanning と送信時の保護を有効にする。
    repo-preflight と AI Ratchet Gate は新しい repository に入れない (2026-12-22 の決定)。
    `repo_settings` は公開・非公開とも、統合後に head branch を自動で消す設定 (`delete_branch_on_merge`) を有効にし、読み戻して確かめる。
    既存の repository にこの設定だけを当てる時は `--name <name> --visibility <public|private> --settings-only --confirm` を使う。作成・push・台帳は触らない。

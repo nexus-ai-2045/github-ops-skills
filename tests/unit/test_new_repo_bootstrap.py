@@ -769,6 +769,7 @@ def test_execute_order_lockdown_before_push_and_main_promotion(module, home, too
 
 @pytest.mark.parametrize(("response", "reason"), [
     ({("git", "ls-tree"): (0, _tree("SECURITY.md"), "")}, "SECURITY.md が無い"),
+    ({("git", "ls-tree"): (0, _tree("PREFLIGHT.md"), "")}, "PREFLIGHT.md が無い"),
     ({("git", "ls-tree"): (0, _tree(".github/workflows/bootstrap-documents.yml"), "")}, "CI の設定"),
     ({("git", "ls-tree"): (128, "", "fatal: Not a valid object name HEAD")}, "読めない"),
     ({("git", "log", "--format=%an|%ae|%cn|%ce"): (128, "", "fatal")}, "名義"),
