@@ -31,11 +31,10 @@ secret scan、personal path scan、commit history、送信 file。
 
 公開判断の前に、READMEの「必須契約」が揃っていることを人間が確認します。
 
-- `repo-preflight` / `public-repo-readiness`
+- `public-repo-readiness`
 - 本repoの GitHub ops suite（この Core Suite）
 - 必要時の `engineering-brain`
 - FDE（`fractal-decision-ecosystem` / skill内 FDE Packet）
-- `ai-ratchet-gate`
 - `nexus-management-os`
 - `nexus_ai` を mainline／最新参照として扱う（第二複製にしない）
 

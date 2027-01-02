@@ -176,9 +176,9 @@
       "source_root": "agent-skills",
       "source_path": "public-repo-readiness/SKILL.md",
       "target_path": "skills/public-repo-readiness/SKILL.md",
-      "sha256": "b88180289eb0b32897bba4658c9f243ce09c709e00b266bf4e535cbb8ea7dcd8",
+      "sha256": "8083c98574cc47e943e2b0f2ce1c5e3676e0b1185b56f190876cbc9132a88d32",
       "source_sha256": "abce52a292552656150cad5d45d2157b75614c2c1ee66b81a34f4fe894f2aa0b",
-      "target_sha256": "b88180289eb0b32897bba4658c9f243ce09c709e00b266bf4e535cbb8ea7dcd8",
+      "target_sha256": "8083c98574cc47e943e2b0f2ce1c5e3676e0b1185b56f190876cbc9132a88d32",
       "normalized": true
     },
     {
@@ -248,18 +248,18 @@
       "source_root": "github-ops-skills",
       "source_path": "skills/new-repo-bootstrap/SKILL.md",
       "target_path": "skills/new-repo-bootstrap/SKILL.md",
-      "sha256": "e3ed16853295dcaa132d4032d9c0f92e772b65df5c0b329042ef7f5de6f478c5",
-      "source_sha256": "e3ed16853295dcaa132d4032d9c0f92e772b65df5c0b329042ef7f5de6f478c5",
-      "target_sha256": "e3ed16853295dcaa132d4032d9c0f92e772b65df5c0b329042ef7f5de6f478c5",
+      "sha256": "d1f785a80c4208f1fa557ad883dbd513156bf1345861fa4331821c38ebaef465",
+      "source_sha256": "d1f785a80c4208f1fa557ad883dbd513156bf1345861fa4331821c38ebaef465",
+      "target_sha256": "d1f785a80c4208f1fa557ad883dbd513156bf1345861fa4331821c38ebaef465",
       "normalized": false
     },
     {
       "source_root": "github-ops-skills",
       "source_path": "skills/new-repo-bootstrap/scripts/bootstrap_repo.py",
       "target_path": "skills/new-repo-bootstrap/scripts/bootstrap_repo.py",
-      "sha256": "4b56a7931701b49c3ca6c409a5635a4c5db43d4f6712aca117749dce88817744",
-      "source_sha256": "4b56a7931701b49c3ca6c409a5635a4c5db43d4f6712aca117749dce88817744",
-      "target_sha256": "4b56a7931701b49c3ca6c409a5635a4c5db43d4f6712aca117749dce88817744",
+      "sha256": "08ccdea6282982c1ce5e41ecc827c379e3e4b6561e72733873b3932d544982fc",
+      "source_sha256": "08ccdea6282982c1ce5e41ecc827c379e3e4b6561e72733873b3932d544982fc",
+      "target_sha256": "08ccdea6282982c1ce5e41ecc827c379e3e4b6561e72733873b3932d544982fc",
       "normalized": false
     },
     {
